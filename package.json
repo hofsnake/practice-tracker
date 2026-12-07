@@ -1,0 +1,36 @@
+{
+  "name": "absc-370-practice-tracker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "test": "vitest run",
+    "test:db": "node --env-file=.env scripts/integration.mjs",
+    "db:reset": "supabase db reset --yes && node --env-file=.env scripts/ensure-instructor.mjs",
+    "env:sync": "node scripts/sync-env.mjs",
+    "screenshots": "node scripts/screenshots.mjs"
+  },
+  "dependencies": {
+    "@fontsource/fraunces": "5.3.1",
+    "@fontsource/nunito-sans": "5.3.1",
+    "@supabase/supabase-js": "2.120.0",
+    "fflate": "0.8.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.7"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "pg": "8.23.1",
+    "playwright": "1.65.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}
