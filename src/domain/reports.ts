@@ -1,3 +1,4 @@
+import { analyzeScores, emptyCounts, type ScoreAnalysis, type StatusCounts } from "./analysis";
 import { scorePercent } from "./scoring";
 
 export type TrendLabel =
@@ -115,6 +116,10 @@ export type StudentSkillView = {
   latestPercent: number | null;
   trend: TrendLabel;
   attemptsTo100: number | null;
+  /** Oldest first. Used for the score-over-time chart. */
+  history: { attemptId: number; submittedAt: string; percent: number }[];
+  /** Consistency numbers: recent average, status, drop after 100%. */
+  analysis: ScoreAnalysis;
 };
 
 export type StudentReport = {
@@ -145,6 +150,10 @@ export type ClassSkillStat = {
   classSize: number;
   attemptsTo100: { attempts: number; students: number }[];
   medianAttemptsTo100: number | null;
+  /** How many students are in each status for this skill. The five counts add up to classSize. */
+  counts: StatusCounts;
+  /** Class average of each practicing student's recent average. Null when nobody practiced. */
+  recentAverage: number | null;
 };
 
 export type ClassReport = {
@@ -226,6 +235,12 @@ export function buildStudentReport(
       latestPercent: chronological[chronological.length - 1] ?? null,
       trend: trendLabel(chronological),
       attemptsTo100: attemptsToReach100(chronological),
+      history: rows.map((row, index) => ({
+        attemptId: row.attemptId,
+        submittedAt: row.submittedAt,
+        percent: chronological[index],
+      })),
+      analysis: analyzeScores(chronological),
     });
   }
 
@@ -273,6 +288,8 @@ export function buildClassReport(
         byStudent.set(row.studentId, list);
       }
       const to100: number[] = [];
+      const counts = emptyCounts();
+      const recents: number[] = [];
       for (const studentRows of byStudent.values()) {
         const chronological = studentRows
           .slice()
@@ -280,7 +297,11 @@ export function buildClassReport(
           .map((row) => scorePercent(row.correct, row.total));
         const taken = attemptsToReach100(chronological);
         if (taken !== null) to100.push(taken);
+        const analysis = analyzeScores(chronological);
+        counts[analysis.status] += 1;
+        if (analysis.recentAverage !== null) recents.push(analysis.recentAverage);
       }
+      counts["not-practiced"] = Math.max(0, activeStudents.size - byStudent.size);
       const spread = new Map<number, number>();
       for (const taken of to100) spread.set(taken, (spread.get(taken) ?? 0) + 1);
       return {
@@ -295,6 +316,8 @@ export function buildClassReport(
           .map(([attempts, count]) => ({ attempts, students: count }))
           .sort((a, b) => a.attempts - b.attempts),
         medianAttemptsTo100: median(to100),
+        counts,
+        recentAverage: recents.length === 0 ? null : Math.round(recents.reduce((a, b) => a + b, 0) / recents.length),
       };
     });
 

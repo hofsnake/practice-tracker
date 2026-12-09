@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildSheets, exportContainsForbiddenHeader } from "./exportSheets";
+import { analyzeScores, consistentMiss, summaryLine } from "./analysis";
+import { buildActivity, buildClassInsights, buildStudentInsights } from "./insights";
 import { buildClassReport, buildStudentReport, trendLabel } from "./reports";
 import type { CatalogSkill, PracticeItem, PracticeSkill } from "./reports";
 import {
@@ -313,5 +315,118 @@ describe("privacy of entered values", () => {
     expect(parseClassCode("ab")).toBeNull();
     expect(parseClassCode("has space")).toBeNull();
     expect(parseClassCode("teacher@ku.edu")).toBeNull();
+  });
+});
+
+describe("consistency and red flags", () => {
+  it("does not treat one 100% as the whole story", () => {
+    // Reagan's example: 100% once, then under 70 every time after.
+    const a = analyzeScores([60, 100, 50, 40, 60]);
+    expect(a.reached100).toBe(true);
+    expect(a.attemptsTo100).toBe(2);
+    expect(a.dropped).not.toBeNull();
+    expect(a.status).toBe("dropped");
+    expect(a.latestPercent).toBe(60);
+    expect(a.recentAverage).toBe(50);
+  });
+
+  it("keeps a student who stays at 100% marked as solid", () => {
+    expect(analyzeScores([70, 100, 100]).status).toBe("solid");
+    expect(analyzeScores([100]).status).toBe("solid");
+  });
+
+  it("separates struggling from still working from not practiced", () => {
+    expect(analyzeScores([]).status).toBe("not-practiced");
+    expect(analyzeScores([50, 60]).status).toBe("struggling");
+    expect(analyzeScores([60, 90]).status).toBe("working");
+    expect(analyzeScores([80]).status).toBe("working");
+    // More than the allowed number of attempts with no 100% is a flag even with decent scores.
+    expect(analyzeScores([80, 85, 90, 90, 90, 90]).manyWithout100).toBe(true);
+    expect(analyzeScores([80, 85, 90, 90, 90]).manyWithout100).toBe(false);
+  });
+
+  it("flags a step only when it keeps being missed", () => {
+    expect(consistentMiss([false, false])).toBeNull();
+    expect(consistentMiss([true, false, false, false])).not.toBeNull();
+    expect(consistentMiss([false, false, false, true])).toBeNull();
+    expect(consistentMiss([true, true, true, false])).toBeNull();
+  });
+
+  const catalog = [
+    catalogSkill({ id: 1, name: "Example Skill A", sortOrder: 1 }),
+    catalogSkill({ id: 2, name: "Example Skill B", sortOrder: 2 }),
+  ];
+  const step = (ok: boolean) => [
+    { checklistItemId: 11, body: "Example step", sortOrder: 1, isCorrect: ok },
+    { checklistItemId: 12, body: "Other step", sortOrder: 2, isCorrect: true },
+  ];
+  const day = (n: number) => `2026-12-${String(n).padStart(2, "0")}T15:00:00.000Z`;
+
+  it("builds red flags for one student", () => {
+    const practices = [
+      practice({ attemptId: 1, skillId: 1, studentId: 1, submittedAt: day(1), items: [
+        { checklistItemId: 11, body: "Example step", sortOrder: 1, isCorrect: true },
+        { checklistItemId: 12, body: "Other step", sortOrder: 2, isCorrect: true } ] }),
+      practice({ attemptId: 2, skillId: 1, studentId: 1, submittedAt: day(2), items: step(false) }),
+      practice({ attemptId: 3, skillId: 1, studentId: 1, submittedAt: day(3), items: step(false) }),
+      practice({ attemptId: 4, skillId: 1, studentId: 1, submittedAt: day(4), items: step(false) }),
+    ];
+    const result = buildStudentInsights({ id: 1, studentNumber: "1", archived: false }, practices, catalog);
+    const kinds = result.flags.map((flag) => flag.kind);
+    expect(kinds).toContain("dropped");
+    expect(kinds).toContain("step-miss");
+    expect(result.flags.every((flag) => flag.skillLabel === "Example Skill A")).toBe(true);
+    expect(result.skillsPracticed).toBe(1);
+    expect(result.skillsAvailable).toBe(2);
+  });
+
+  it("splits students who have not practiced from those who are struggling", () => {
+    const students = [1, 2, 3, 4].map((id) => ({ id, studentNumber: String(id), archived: false }));
+    const practices = [
+      // student 1: reached 100%, holding
+      practice({ attemptId: 1, skillId: 1, studentId: 1, submittedAt: day(1), items: step(true) }),
+      // student 2: practicing, low scores
+      practice({ attemptId: 2, skillId: 1, studentId: 2, submittedAt: day(1), items: [
+        { checklistItemId: 11, body: "Example step", sortOrder: 1, isCorrect: false },
+        { checklistItemId: 12, body: "Other step", sortOrder: 2, isCorrect: false } ] }),
+      practice({ attemptId: 3, skillId: 1, studentId: 2, submittedAt: day(2), items: [
+        { checklistItemId: 11, body: "Example step", sortOrder: 1, isCorrect: false },
+        { checklistItemId: 12, body: "Other step", sortOrder: 2, isCorrect: true } ] }),
+    ];
+    const result = buildClassInsights(students, practices, catalog, "UTC");
+    const skillA = result.report.skills.find((skill) => skill.skillId === 1)!;
+    expect(skillA.counts.solid).toBe(1);
+    expect(skillA.counts.struggling).toBe(1);
+    expect(skillA.counts["not-practiced"]).toBe(2);
+    const total = Object.values(skillA.counts).reduce((sum, n) => sum + n, 0);
+    expect(total).toBe(4);
+    expect(result.groups.notStarted).toBe(2);
+    expect(result.groups.needsAttention + result.groups.practicing).toBe(2);
+    expect(summaryLine(skillA.counts)).toContain("2 haven't practiced");
+  });
+
+  it("buckets practices by day, then by week for long spans", () => {
+    const short = buildActivity([day(1), day(1), day(3)], "UTC");
+    expect(short.unit).toBe("day");
+    expect(short.buckets.map((b) => b.count)).toEqual([2, 0, 1]);
+    const long = buildActivity(["2026-09-01T12:00:00.000Z", "2026-12-01T12:00:00.000Z"], "UTC");
+    expect(long.unit).toBe("week");
+    expect(long.buckets.reduce((sum, b) => sum + b.count, 0)).toBe(2);
+  });
+
+  it("includes consistency columns in the export without identity fields", () => {
+    const practices = [practice({ attemptId: 1, skillId: 1, studentId: 1, submittedAt: day(1), items: step(true) })];
+    const sheets = buildSheets({
+      students: [{ id: 1, studentNumber: "1", archived: false, createdAt: day(1) }],
+      catalog,
+      practices,
+      timeZone: "UTC",
+    });
+    const header = sheets.find((sheet) => sheet.name === "Student skills")!.rows[0].map(String);
+    expect(header.some((h) => h.startsWith("Recent average"))).toBe(true);
+    expect(header).toContain("Status");
+    const classHeader = sheets.find((sheet) => sheet.name === "Class summary")!.rows[0].map(String);
+    expect(classHeader).toContain("Haven't practiced");
+    expect(JSON.stringify(sheets)).not.toContain("@");
   });
 });

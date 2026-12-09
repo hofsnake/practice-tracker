@@ -1,6 +1,8 @@
 import type { CatalogSkill, PracticeSkill } from "./reports";
 import { buildClassReport, buildStudentReport } from "./reports";
+import { statusLabel } from "./analysis";
 import { scorePercent } from "./scoring";
+import { THRESHOLDS } from "./thresholds";
 
 export type Sheet = {
   name: string;
@@ -201,6 +203,8 @@ export function buildSheets(input: {
         "Trend",
         "Reached 100%",
         "Attempts to reach 100%",
+        `Recent average (last ${THRESHOLDS.recentWindow})`,
+        "Status",
       ],
     ],
   };
@@ -222,6 +226,8 @@ export function buildSheets(input: {
         trend: skill.trend,
         reached: skill.attemptsTo100 !== null,
         taken: skill.attemptsTo100,
+        recent: skill.analysis.recentAverage,
+        status: statusLabel(skill.analysis.status),
       })),
       ...report.notPracticed.map((skill) => ({
         skillId: skill.skillId,
@@ -231,6 +237,8 @@ export function buildSheets(input: {
         trend: "",
         reached: false,
         taken: null as number | null,
+        recent: null as number | null,
+        status: statusLabel("not-practiced"),
       })),
     ];
     for (const skill of rows) {
@@ -247,6 +255,8 @@ export function buildSheets(input: {
         skill.trend,
         skill.practices === 0 ? "" : yesNo(skill.reached),
         skill.taken ?? "",
+        skill.recent ?? "",
+        skill.status,
       ]);
     }
   }
@@ -264,6 +274,12 @@ export function buildSheets(input: {
         "Students who reached 100%",
         "Class size",
         "Median attempts to reach 100%",
+        "Reached 100% and holding",
+        "Hit 100% then dropped",
+        "Practicing, not at 100%",
+        "Struggling",
+        "Haven't practiced",
+        `Class recent average (last ${THRESHOLDS.recentWindow})`,
       ],
       ...classReport.skills.map((skill) => {
         const meta = catalogById.get(skill.skillId);
@@ -279,6 +295,12 @@ export function buildSheets(input: {
           skill.reached100,
           skill.classSize,
           skill.medianAttemptsTo100 ?? "",
+          skill.counts.solid,
+          skill.counts.dropped,
+          skill.counts.working,
+          skill.counts.struggling,
+          skill.counts["not-practiced"],
+          skill.recentAverage ?? "",
         ];
       }),
     ],

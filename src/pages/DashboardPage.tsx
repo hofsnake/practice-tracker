@@ -39,6 +39,9 @@ export function DashboardPage() {
   }
 
   const practiceCount = data?.practices.filter((row) => !row.deletedAt).length ?? 0;
+  const activeStudents = data?.students.filter((student) => !student.archived) ?? [];
+  const practicedIds = new Set(data?.practices.filter((row) => !row.deletedAt).map((row) => row.studentId));
+  const practicedCount = activeStudents.filter((student) => practicedIds.has(student.id)).length;
 
   return (
     <div className="stack">
@@ -49,7 +52,7 @@ export function DashboardPage() {
       {status === "loading" ? <p>Loading…</p> : null}
       {data ? (
         <p className="fine">
-          {data.students.filter((student) => !student.archived).length} student numbers ·{" "}
+          {activeStudents.length} student numbers ({practicedCount} have practiced, {activeStudents.length - practicedCount} haven't) ·{" "}
           {data.catalog.filter((skill) => !skill.archived && !skill.parentArchived).length} skills on the list ·{" "}
           {practiceCount} practices
         </p>
