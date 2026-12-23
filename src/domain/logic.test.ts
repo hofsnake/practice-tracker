@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildSheets, exportContainsForbiddenHeader } from "./exportSheets";
-import { analyzeScores, consistentMiss, summaryLine } from "./analysis";
+import { analyzeScores, consistentMiss, statusLabel, summaryLine } from "./analysis";
+import { canDeleteSkill } from "./unusedSkills";
 import { buildActivity, buildClassInsights, buildStudentInsights } from "./insights";
 import { buildClassReport, buildStudentReport, trendLabel } from "./reports";
 import type { CatalogSkill, PracticeItem, PracticeSkill } from "./reports";
@@ -319,20 +320,34 @@ describe("privacy of entered values", () => {
 });
 
 describe("consistency and red flags", () => {
-  it("does not treat one 100% as the whole story", () => {
-    // Reagan's example: 100% once, then under 70 every time after.
-    const a = analyzeScores([60, 100, 50, 40, 60]);
+  it("flags a student who hits 100% but does not keep hitting it", () => {
+    // Reagan's example: 100, 80, 100, 90, 100, 90.
+    const a = analyzeScores([100, 80, 100, 90, 100, 90]);
     expect(a.reached100).toBe(true);
-    expect(a.attemptsTo100).toBe(2);
-    expect(a.dropped).not.toBeNull();
+    expect(a.attemptsTo100).toBe(1);
+    expect(a.dropped).toEqual({ recentAttempts: 5, below100: 3 });
     expect(a.status).toBe("dropped");
-    expect(a.latestPercent).toBe(60);
-    expect(a.recentAverage).toBe(50);
+    expect(a.latestPercent).toBe(90);
+  });
+
+  it("does not flag a single miss after 100%, or scores that never reached 100%", () => {
+    expect(analyzeScores([100, 90]).status).toBe("solid");
+    expect(analyzeScores([100, 90]).dropped).toBeNull();
+    expect(analyzeScores([70, 80, 90]).dropped).toBeNull();
+    expect(analyzeScores([100]).status).toBe("solid");
   });
 
   it("keeps a student who stays at 100% marked as solid", () => {
     expect(analyzeScores([70, 100, 100]).status).toBe("solid");
-    expect(analyzeScores([100]).status).toBe("solid");
+    expect(analyzeScores([100, 100, 100, 100, 100]).status).toBe("solid");
+    expect(analyzeScores([80, 100, 100, 100, 90, 100]).status).toBe("solid");
+  });
+
+  it("looks only at the most recent five attempts after 100% has been reached", () => {
+    // Two misses sit outside the last five, and the recent window is all 100s.
+    expect(analyzeScores([100, 80, 70, 100, 100, 100, 100, 100]).status).toBe("solid");
+    // Two of the last five are below 100, even if the latest score is 100.
+    expect(analyzeScores([100, 80, 100, 90, 100]).dropped).toEqual({ recentAttempts: 5, below100: 2 });
   });
 
   it("separates struggling from still working from not practiced", () => {
@@ -374,6 +389,7 @@ describe("consistency and red flags", () => {
     const result = buildStudentInsights({ id: 1, studentNumber: "1", archived: false }, practices, catalog);
     const kinds = result.flags.map((flag) => flag.kind);
     expect(kinds).toContain("dropped");
+    expect(result.flags.find((flag) => flag.kind === "dropped")?.text).toMatch(/below 100%/);
     expect(kinds).toContain("step-miss");
     expect(result.flags.every((flag) => flag.skillLabel === "Example Skill A")).toBe(true);
     expect(result.skillsPracticed).toBe(1);
@@ -403,6 +419,21 @@ describe("consistency and red flags", () => {
     expect(result.groups.notStarted).toBe(2);
     expect(result.groups.needsAttention + result.groups.practicing).toBe(2);
     expect(summaryLine(skillA.counts)).toContain("2 haven't practiced");
+    expect(statusLabel("dropped")).toBe("Not hitting 100% consistently");
+    expect(statusLabel("solid")).toBe("Reached 100% and holding");
+  });
+
+  it("allows deleting a skill only when it and its sub-skills have never been scored", () => {
+    const skills = [
+      { id: 1, parentId: null },
+      { id: 2, parentId: null },
+      { id: 3, parentId: 2 },
+    ];
+    expect(canDeleteSkill(1, skills, [])).toBe(true);
+    expect(canDeleteSkill(1, skills, [{ skillId: 1 }])).toBe(false);
+    expect(canDeleteSkill(2, skills, [{ skillId: 3 }])).toBe(false);
+    expect(canDeleteSkill(3, skills, [{ skillId: 3 }])).toBe(false);
+    expect(canDeleteSkill(3, skills, [{ skillId: 1 }])).toBe(true);
   });
 
   it("buckets practices by day, then by week for long spans", () => {
@@ -427,6 +458,8 @@ describe("consistency and red flags", () => {
     expect(header).toContain("Status");
     const classHeader = sheets.find((sheet) => sheet.name === "Class summary")!.rows[0].map(String);
     expect(classHeader).toContain("Haven't practiced");
+    expect(classHeader).toContain("Not hitting 100% consistently");
+    expect(classHeader).not.toContain("Hit 100% then dropped");
     expect(JSON.stringify(sheets)).not.toContain("@");
   });
 });

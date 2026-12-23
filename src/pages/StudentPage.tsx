@@ -104,6 +104,27 @@ export function StudentPage() {
   const skillCards = report.skills
     .slice()
     .sort((a, b) => Number(flaggedSkillIds.has(b.skillId)) - Number(flaggedSkillIds.has(a.skillId)));
+  const catalogOrder = new Map((data?.catalog ?? []).map((skill, index) => [skill.id, index]));
+  const summarySkills = [
+    ...report.skills.map((skill) => ({
+      skillId: skill.skillId,
+      label: skill.label,
+      hidden: skill.hidden,
+      status: skill.analysis.status,
+      latestPercent: skill.analysis.latestPercent,
+      recentAverage: skill.analysis.recentAverage,
+      attempts: skill.analysis.attempts,
+    })),
+    ...report.notPracticed.map((skill) => ({
+      skillId: skill.skillId,
+      label: skill.label,
+      hidden: false,
+      status: "not-practiced" as const,
+      latestPercent: null as number | null,
+      recentAverage: null as number | null,
+      attempts: 0,
+    })),
+  ].sort((a, b) => (catalogOrder.get(a.skillId) ?? 999) - (catalogOrder.get(b.skillId) ?? 999) || a.skillId - b.skillId);
   const allAttempts = report.skills
     .flatMap((skill) => skill.attempts.map((attempt) => ({ ...attempt, label: skill.label })))
     .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt) || b.attemptSkillId - a.attemptSkillId);
@@ -121,6 +142,35 @@ export function StudentPage() {
         Practiced {insights?.skillsPracticed ?? 0} of {insights?.skillsAvailable ?? 0} skills
         {report.skills.length === 0 ? "." : `, ${allAttempts.length} ${allAttempts.length === 1 ? "practice" : "practices"} in all.`}
       </p>
+
+      <section className="stack tight" data-testid="skill-summary">
+        <h2>Skill summary</h2>
+        <p className="fine">Each skill at a glance. The graphs below still show every attempt.</p>
+        <ul className="skill-summary">
+          {summarySkills.map((skill) => (
+            <li key={skill.skillId}>
+              <a className="skill-tile" href={`#skill-${skill.skillId}`} onClick={(event) => {
+                event.preventDefault();
+                document.getElementById(`skill-${skill.skillId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}>
+                <span className="skill-tile-bar" style={{ background: STATUS_COLOR[skill.status] }} aria-hidden="true" />
+                <span className="skill-tile-body">
+                  <strong>{skill.label}</strong>
+                  {skill.hidden ? <small> Hidden</small> : null}
+                  <span className="fine">{statusLabel(skill.status)}</span>
+                  <span className="skill-tile-score">
+                    {skill.attempts === 0
+                      ? "No score yet"
+                      : skill.attempts === 1
+                        ? `Latest ${skill.latestPercent}%`
+                        : `Latest ${skill.latestPercent}% · recent avg ${skill.recentAverage}%`}
+                  </span>
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section className={`card stack ${flags.length === 0 ? "flag-card none" : "flag-card"}`} data-testid="red-flags">
         <h2>{flags.length === 0 ? "No red flags" : `Red flags (${flags.length})`}</h2>
@@ -150,7 +200,7 @@ export function StudentPage() {
           const n = skill.history.length;
           const every = Math.max(1, Math.ceil(n / 8));
           return (
-            <article key={skill.skillId} className="card stack tight">
+            <article key={skill.skillId} id={`skill-${skill.skillId}`} className="card stack tight">
               <h3>
                 {skill.label}
                 {skill.hidden ? <small> Hidden</small> : null}

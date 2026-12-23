@@ -143,6 +143,9 @@ export type MissedStep = {
 export type ClassSkillStat = {
   skillId: number;
   label: string;
+  name: string;
+  parentId: number | null;
+  parentName: string | null;
   hidden: boolean;
   timesPracticed: number;
   studentCount: number;
@@ -307,6 +310,9 @@ export function buildClassReport(
       return {
         skillId,
         label,
+        name: meta?.name ?? rows[0]?.skillNameSnapshot ?? `Skill ${skillId}`,
+        parentId: meta?.parentId ?? null,
+        parentName: meta?.parentName ?? rows[0]?.parentNameSnapshot ?? null,
         hidden: meta ? meta.archived || meta.parentArchived : true,
         timesPracticed: rows.length,
         studentCount: byStudent.size,

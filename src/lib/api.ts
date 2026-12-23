@@ -370,6 +370,10 @@ export async function setSkillHidden(id: number, hidden: boolean): Promise<void>
   await write("skills", { archived_at: hidden ? new Date().toISOString() : null }, id);
 }
 
+export async function deleteUnusedSkill(id: number): Promise<void> {
+  await rpc(instructorClient, "instructor_delete_unused_skill", { p_skill_id: id });
+}
+
 export async function reorderSkills(orderedIds: number[]): Promise<void> {
   await Promise.all(orderedIds.map((id, index) => write("skills", { sort_order: index + 1 }, id)));
 }

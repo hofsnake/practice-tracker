@@ -2,6 +2,7 @@
  * Every cut-off used for the red flags and the status counts lives here.
  * Change a number, run the tests, and the whole app follows. Nothing else hardcodes these.
  * Chosen Dec 9, 2026 as sensible starting points. Reagan can tune them after she sees real data.
+ * The second red flag was redefined Dec 23, 2026: not hitting 100% consistently.
  */
 export const THRESHOLDS = {
   /** "Recent performance" is the average of this many most recent attempts at one skill. */
@@ -14,10 +15,11 @@ export const THRESHOLDS = {
   manyAttemptsWithout100: 5,
 
   /**
-   * "Hit 100% but dropped": the student reached 100% once, then at least `minAttemptsAfter` more
-   * attempts were made and their average (last `recentWindow` of those) is below `averageBelow`.
+   * "Not hitting 100% consistently": the student has scored 100% on this skill at least once,
+   * and at least `minBelow100` of their most recent up-to-`recentWindow` attempts on that skill
+   * are below 100%. Example that should flag: 100, 80, 100, 90, 100, 90.
    */
-  droppedAfter100: { minAttemptsAfter: 1, averageBelow: 80 },
+  inconsistentAfter100: { recentWindow: 5, minBelow100: 2 },
 
   /**
    * "Keeps missing a step": the student has been scored on that step at least `minScored` times,

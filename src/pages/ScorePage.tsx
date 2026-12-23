@@ -180,6 +180,39 @@ export function ScorePage() {
     }
   }
 
+  async function scoreAgain() {
+    if (!saved || !code) return;
+    const nextStudentId = saved.student_id;
+    const nextSelected = saved.skills.map((skill) => skill.skill_id);
+    setBusy(true);
+    setError("");
+    try {
+      const next = await loadRoster(code);
+      const available = nextSelected.filter((id) => next.skills.some((skill) => skill.id === id && skill.items.length > 0));
+      setRoster(next);
+      setStudentId(nextStudentId);
+      setSelected(available);
+      setSaved(null);
+      setFixing(null);
+      if (available.length === 0) {
+        setChecks({});
+        setError("Those skills are not available to score right now. Pick the skills again.");
+        setStep("skills");
+        return;
+      }
+      const fresh: Checks = {};
+      for (const skill of next.skills.filter((item) => available.includes(item.id))) {
+        fresh[skill.id] = Object.fromEntries(skill.items.map((item) => [item.id, false]));
+      }
+      setChecks(fresh);
+      setStep("checklist");
+    } catch (err) {
+      setError(messageFrom(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function openRecent() {
     setBusy(true);
     setError("");
@@ -483,6 +516,16 @@ export function ScorePage() {
           </ul>
           <button
             className="btn"
+            type="button"
+            data-testid="score-again"
+            disabled={busy}
+            onClick={() => void scoreAgain()}
+          >
+            {busy ? "Opening checklist…" : "Score again"}
+          </button>
+          <p className="fine">Same student number and the same skill{saved.skills.length === 1 ? "" : "s"}, with a fresh unchecked checklist.</p>
+          <button
+            className="btn secondary"
             type="button"
             data-testid="score-another"
             onClick={() => {

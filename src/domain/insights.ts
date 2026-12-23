@@ -60,11 +60,10 @@ export function buildStudentInsights(
     const recentCount = Math.min(t.recentWindow, a.attempts);
 
     if (a.dropped) {
-      const used = Math.min(t.recentWindow, a.dropped.attemptsAfter);
       flags.push({
         ...base,
         kind: "dropped",
-        text: `Last scored 100% on attempt ${a.dropped.atAttempt}, then averaged ${a.dropped.averageAfter}% over the last ${attemptsWord(used)} since.`,
+        text: `Hit 100% at least once, but ${a.dropped.below100} of the last ${attemptsWord(a.dropped.recentAttempts)} ${a.dropped.below100 === 1 ? "was" : "were"} below 100%.`,
       });
     }
     if (a.manyWithout100) {
