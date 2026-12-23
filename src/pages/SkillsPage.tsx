@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Banner, Field } from "../components";
+import { canDeleteSkill } from "../domain/unusedSkills";
 import { parseSkillName } from "../domain/validate";
-import { addSkill, renameSkill, reorderSkills, setSkillHidden, type SkillRecord } from "../lib/api";
+import { addSkill, deleteUnusedSkill, renameSkill, reorderSkills, setSkillHidden, type SkillRecord } from "../lib/api";
 import { messageFrom } from "../lib/errors";
 import { useClassData } from "../lib/useClassData";
 
@@ -21,8 +22,10 @@ export function SkillsPage() {
   const [draft, setDraft] = useState("");
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
 
   const skills = data?.skills ?? [];
+  const practices = data?.practices ?? [];
   const tops = siblings(skills, null, showHidden);
 
   async function create(parentId: number | null, raw: string) {
@@ -99,10 +102,24 @@ export function SkillsPage() {
     }
   }
 
+  async function remove(skill: SkillRecord) {
+    setBusy(true);
+    setFormError("");
+    try {
+      await deleteUnusedSkill(skill.id);
+      setConfirmDelete(null);
+      await reload();
+    } catch (err) {
+      setFormError(messageFrom(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="stack">
       <h1>Skills and checklists</h1>
-      <p className="lede">A skill can have sub-skills. Each one has its own checklist.</p>
+      <p className="lede">A skill can have sub-skills. Each one has its own checklist. A skill that has never been scored can be deleted. A skill with past scores can only be hidden.</p>
       {error ? <Banner kind="error">{error}</Banner> : null}
       {formError ? <Banner kind="error">{formError}</Banner> : null}
       <label className="check-inline">
@@ -113,6 +130,8 @@ export function SkillsPage() {
         <section key={skill.id} className="card stack">
           <SkillRow
             skill={skill}
+            unused={canDeleteSkill(skill.id, skills, practices)}
+            confirming={confirmDelete === skill.id}
             editing={editing === skill.id}
             draft={draft}
             busy={busy}
@@ -124,11 +143,16 @@ export function SkillsPage() {
             onSave={() => void saveName(skill.id)}
             onMove={(direction) => void move(skill, direction)}
             onHide={() => void hide(skill)}
+            onAskDelete={() => setConfirmDelete(skill.id)}
+            onCancelDelete={() => setConfirmDelete(null)}
+            onDelete={() => void remove(skill)}
           />
           {siblings(skills, skill.id, showHidden).map((child) => (
             <div key={child.id} className="indent">
               <SkillRow
                 skill={child}
+                unused={canDeleteSkill(child.id, skills, practices)}
+                confirming={confirmDelete === child.id}
                 editing={editing === child.id}
                 draft={draft}
                 busy={busy}
@@ -140,6 +164,9 @@ export function SkillsPage() {
                 onSave={() => void saveName(child.id)}
                 onMove={(direction) => void move(child, direction)}
                 onHide={() => void hide(child)}
+                onAskDelete={() => setConfirmDelete(child.id)}
+                onCancelDelete={() => setConfirmDelete(null)}
+                onDelete={() => void remove(child)}
               />
             </div>
           ))}
@@ -184,6 +211,8 @@ export function SkillsPage() {
 
 function SkillRow({
   skill,
+  unused,
+  confirming,
   editing,
   draft,
   busy,
@@ -192,8 +221,13 @@ function SkillRow({
   onSave,
   onMove,
   onHide,
+  onAskDelete,
+  onCancelDelete,
+  onDelete,
 }: {
   skill: SkillRecord;
+  unused: boolean;
+  confirming: boolean;
   editing: boolean;
   draft: string;
   busy: boolean;
@@ -202,7 +236,11 @@ function SkillRow({
   onSave: () => void;
   onMove: (direction: -1 | 1) => void;
   onHide: () => void;
+  onAskDelete: () => void;
+  onCancelDelete: () => void;
+  onDelete: () => void;
 }) {
+  const childNote = skill.parentId == null ? " Any unused sub-skills under it will be deleted too." : "";
   return (
     <div className="stack tight">
       {editing ? (
@@ -240,7 +278,33 @@ function SkillRow({
         <button className="btn secondary slim" type="button" disabled={busy} onClick={onHide}>
           {skill.archived ? "Put back" : "Hide"}
         </button>
+        {unused ? (
+          <button
+            className="btn danger slim"
+            type="button"
+            disabled={busy}
+            data-testid={`delete-skill-${skill.id}`}
+            onClick={onAskDelete}
+          >
+            Delete
+          </button>
+        ) : null}
       </div>
+      {confirming ? (
+        <div className="banner banner-error stack tight" role="alert">
+          <p>
+            Delete {skill.name}? This cannot be undone. The checklist will be removed with it.{childNote}
+          </p>
+          <div className="row-actions">
+            <button className="btn danger slim" type="button" disabled={busy} data-testid="confirm-delete-skill" onClick={onDelete}>
+              Yes, delete
+            </button>
+            <button className="btn secondary slim" type="button" disabled={busy} onClick={onCancelDelete}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

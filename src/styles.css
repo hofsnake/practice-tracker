@@ -326,6 +326,48 @@ summary { font-weight: 800; cursor: pointer; min-height: 44px; }
 .picker { appearance: none; width: 100%; min-height: 52px; border: 2px solid var(--line); border-radius: 14px; background: var(--card); padding: 10px 44px 10px 14px; font-size: 1rem; font-weight: 700; color: var(--ink); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10' viewBox='0 0 16 10'%3E%3Cpath d='M2 2l6 6 6-6' fill='none' stroke='%23245' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 16px center; }
 .mini-line { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ink-soft); font-size: 0.95rem; font-weight: 700; }
 
+.jump-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.skill-summary { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 8px; }
+.skill-tile {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+  text-decoration: none;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  min-height: 72px;
+}
+.skill-tile-bar { width: 10px; flex: 0 0 10px; }
+.skill-tile-body { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 8px 0; min-width: 0; }
+.skill-tile-body strong { font-size: 0.95rem; line-height: 1.25; }
+.skill-tile-score { font-weight: 800; font-size: 0.9rem; }
+.skill-group { padding: 10px 12px 12px; }
+.skill-group summary { display: flex; flex-direction: column; gap: 2px; }
+.skill-group summary small { color: var(--ink-soft); font-family: "Nunito Sans", sans-serif; font-weight: 700; }
+.skill-kind {
+  margin: 0;
+  color: var(--teal-dark);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.skill-name { font-size: 1.25rem; }
+.subskill-name { font-size: 1.05rem; font-weight: 600; }
+.skill-card { padding: 4px 0 8px; }
+.subskill-card {
+  margin-left: 10px;
+  padding: 10px 0 8px 12px;
+  border-left: 3px solid var(--gold);
+}
+
+@media (min-width: 420px) {
+  .skill-summary { grid-template-columns: 1fr 1fr; }
+}
+
 @media (min-width: 720px) {
   .stat-grid { grid-template-columns: repeat(4, 1fr); }
 }

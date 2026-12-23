@@ -2,8 +2,10 @@ import { THRESHOLDS } from "./thresholds";
 
 /**
  * Where one student stands on one skill.
- * solid: reached 100% and has held up.   dropped: reached 100% but scores fell afterwards.
- * working: practicing, not at 100% yet, not in trouble.   struggling: not at 100% and scores are low or it is taking many tries.
+ * solid: reached 100% and is still hitting it consistently.
+ * dropped: reached 100% at least once, but is not hitting 100% consistently.
+ * working: practicing, not at 100% yet, not in trouble.
+ * struggling: not at 100% and scores are low or it is taking many tries.
  * not-practiced: no attempts at all.
  */
 export type SkillStatus = "solid" | "dropped" | "working" | "struggling" | "not-practiced";
@@ -22,8 +24,8 @@ export type ScoreAnalysis = {
   recentAverage: number | null;
   reached100: boolean;
   attemptsTo100: number | null;
-  /** Set when the student hit 100% and then slipped. */
-  dropped: { atAttempt: number; attemptsAfter: number; averageAfter: number } | null;
+  /** Set when the student hit 100% and is not hitting it consistently. */
+  dropped: { recentAttempts: number; below100: number } | null;
   /** True when the student is not at 100% and the recent scores are low. */
   lowAverage: boolean;
   /** True when the student has made more than the allowed number of attempts without 100%. */
@@ -60,13 +62,10 @@ export function analyzeScores(percents: readonly number[]): ScoreAnalysis {
 
   let dropped: ScoreAnalysis["dropped"] = null;
   if (reached100) {
-    const lastIndex = percents.lastIndexOf(100);
-    const after = percents.slice(lastIndex + 1);
-    if (after.length >= t.droppedAfter100.minAttemptsAfter) {
-      const averageAfter = mean(after.slice(-t.recentWindow));
-      if (averageAfter < t.droppedAfter100.averageBelow) {
-        dropped = { atAttempt: lastIndex + 1, attemptsAfter: after.length, averageAfter: Math.round(averageAfter) };
-      }
+    const recent = percents.slice(-t.inconsistentAfter100.recentWindow);
+    const below100 = recent.filter((percent) => percent < 100).length;
+    if (below100 >= t.inconsistentAfter100.minBelow100) {
+      dropped = { recentAttempts: recent.length, below100 };
     }
   }
 
@@ -120,9 +119,9 @@ export function consistentMiss(
 export function statusLabel(status: SkillStatus): string {
   switch (status) {
     case "solid":
-      return "Reached 100%";
+      return "Reached 100% and holding";
     case "dropped":
-      return "Hit 100%, then dropped";
+      return "Not hitting 100% consistently";
     case "working":
       return "Still working";
     case "struggling":
@@ -141,7 +140,7 @@ export function summaryLine(counts: StatusCounts): string {
   const reached = counts.solid + counts.dropped;
   const practicing = counts.working + counts.struggling;
   const parts = [
-    `${reached} reached 100%${counts.dropped > 0 ? ` (${counts.dropped} dropped since)` : ""}`,
+    `${reached} reached 100%${counts.dropped > 0 ? ` (${counts.dropped} not hitting it consistently)` : ""}`,
     `${practicing} practicing, not at 100%${counts.struggling > 0 ? ` (${counts.struggling} struggling)` : ""}`,
     `${counts["not-practiced"]} ${plural(counts["not-practiced"], "hasn't", "haven't")} practiced`,
   ];

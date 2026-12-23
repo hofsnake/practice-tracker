@@ -275,7 +275,7 @@ export function buildSheets(input: {
         "Class size",
         "Median attempts to reach 100%",
         "Reached 100% and holding",
-        "Hit 100% then dropped",
+        "Not hitting 100% consistently",
         "Practicing, not at 100%",
         "Struggling",
         "Haven't practiced",

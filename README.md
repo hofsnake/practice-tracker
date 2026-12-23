@@ -15,6 +15,7 @@ Students are stored as instructor-assigned numbers only.
 - There is no notes field and no record of which person scored.
 - A scoring phone keeps a random key in its own browser so it can fix a mistake during the edit window. That key is not a person, is not shown, and is not included in Excel.
 - Hiding a skill or a student number archives it. Past practices stay in the database and in the download.
+- A skill or sub-skill that has never been scored can be deleted. A skill that has any saved practice, including a removed one, can only be hidden.
 
 The instructor account is a real login. Students do not get accounts. They enter a class code, then tap a number. The class code can only score. It cannot open instructor pages.
 
@@ -25,6 +26,7 @@ The instructor account is a real login. Students do not get accounts. They enter
 3. Tap one or more skills. Each skill still gets its own score.
 4. Check the steps they did correctly. An unchecked step counts as missed.
 5. Tap **Save this practice**. The time is saved automatically.
+6. On the confirmation screen, tap **Score again** to score the same student number and the same skill or skills with a fresh unchecked checklist. **Score another student** still goes back to the number list.
 
 The score is the percent of steps that were turned on, rounded to the nearest whole number. 5 of 6 is 83%. 5 of 5 is 100%.
 
@@ -35,12 +37,15 @@ The same phone can fix or remove a practice for **2 hours** by default (Settings
 ## Instructor pages
 
 - **Student numbers** — add, renumber, or hide a number.
-- **Skills and checklists** — create skills and sub-skills, rename, reorder, hide, and edit steps. **Turn off** means that step stays on the checklist but does not count until it is turned back on.
-- **How the class is doing** — how often each skill was practiced, which steps are missed most, and how many students have reached 100% plus how many attempts that took. Hidden student numbers are left out of these counts. Their practices still export.
+- **Skills and checklists** — create skills and sub-skills, rename, reorder, hide, delete a skill that has never been scored, and edit steps. **Turn off** means that step stays on the checklist but does not count until it is turned back on. Delete asks for confirmation and is refused if the skill or any of its sub-skills has ever been scored.
+- **How the class is doing** — **Students to check** sits near the top of Overview. Skills and sub-skills are labeled and grouped, and each group can be folded. Other tabs show how often each skill was practiced, which steps are missed most, and how many students have reached 100% plus how many attempts that took. Hidden student numbers are left out of these counts. Their practices still export.
+- **Student page** — a compact summary at the top shows each skill's status, latest score, and recent average. The per-skill graphs stay below it.
 - **Download Excel** — a fresh workbook, not a copy of an old spreadsheet.
 - **Settings** — class code and the fix window.
 
 Improvement on a student page is the trend across every practice of that skill (improving, holding steady, or going down), with the first and latest scores shown beside it.
+
+A student is flagged for not hitting 100% consistently when they have scored 100% on that skill at least once, and at least 2 of their most recent up-to-5 attempts on that skill are below 100%. One miss after a 100% does not raise this flag.
 
 ### Excel workbook
 
@@ -49,7 +54,7 @@ Improvement on a student page is the trend across every practice of that skill (
 | Attempts | One practice of one skill, with Item 1, Item 1 correct, and so on |
 | Attempt steps | One checklist step, easier to filter |
 | Student skills | First score, latest score, trend, and attempts to reach 100% |
-| Class summary | Times practiced, students at 100%, median attempts to get there |
+| Class summary | Times practiced, students at 100%, median attempts to get there, and how many students are not hitting 100% consistently |
 | Missed steps | Times scored, times missed, miss percent |
 | Students | Number and whether it is hidden |
 | Skills | Steps turned on, turned off, and removed |
@@ -100,7 +105,7 @@ The migration sets `auto_expose_new_tables` off for the local API and then grant
    supabase db push
    ```
 
-   Or paste `supabase/migrations/20261207194820_practice_tracker.sql` into the SQL editor. Do not run `supabase/seed.sql` on a real class unless you want the example numbers and example skills. The migration's class code starts as `change-me-now`.
+   Or paste `supabase/migrations/20261207194820_practice_tracker.sql` and then `supabase/migrations/20261223010000_delete_unused_skills.sql` into the SQL editor. Do not run `supabase/seed.sql` on a real class unless you want the example numbers and example skills. The first migration's class code starts as `change-me-now`. The second migration only adds a safe delete for skills that have never been scored. It does not change existing students, skills, or practices.
 4. In Authentication, create the instructor user. Then, in the SQL editor:
 
    ```sql
